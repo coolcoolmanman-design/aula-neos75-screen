@@ -1,0 +1,83 @@
+name: Build macOS Installer (Draft Release)
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: "Target architecture (arm64, x64, or all)"
+        required: false
+        default: "arm64"
+      release_tag:
+        description: "Optional GitHub Release tag to upload assets to (e.g. v1.12.0-beta.1)"
+        required: false
+        default: "v1.12.0-beta.1"
+  push:
+    branches:
+      - "ci/build-mac"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv and Arm GNU Toolchain
+        run: |
+          brew install uv
+          brew install --cask gcc-arm-embedded
+          arm-none-eabi-gcc --version
+
+      - name: Run setup.sh (SDK, native helper, app deps, artwork & fonts)
+        run: ./setup.sh --skip-device
+
+      - name: Build macOS DMG and ZIP
+        run: |
+          ARCH="${{ github.event.inputs.arch || 'arm64' }}"
+          if [ "$ARCH" = "all" ]; then
+            sdk/.venv/bin/python tools/build_app.py
+          else
+            sdk/.venv/bin/python tools/build_app.py --arch "$ARCH"
+          fi
+          ls -lh app/dist/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: neos75-macos-dist
+          path: |
+            app/dist/*.dmg
+            app/dist/*.zip
+            app/dist/*.yml
+            app/dist/*.blockmap
+
+      - name: Upload assets to Draft Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.release_tag || 'v1.12.0-beta.1' }}
+        run: |
+          # Find matching draft or published release by tag or name
+          TARGET=$(gh release list --limit 20 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\" or .isDraft == true) | .tagName" | head -n 1)
+          if [ -z "$TARGET" ]; then
+            echo "No matching release found for $TAG; skipping release upload."
+            exit 0
+          fi
+          shopt -s nullglob
+          FILES=(app/dist/*.dmg app/dist/*.zip app/dist/*.yml app/dist/*.blockmap)
+          if [ ${#FILES[@]} -gt 0 ]; then
+            gh release upload "$TARGET" "${FILES[@]}" --clobber
+          fi
