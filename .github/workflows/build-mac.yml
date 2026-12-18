@@ -21,7 +21,7 @@ permissions:
 jobs:
   build-macos:
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,11 +36,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install uv and Arm GNU Toolchain
+      - name: Install uv
         run: |
-          brew install uv
-          brew install --cask gcc-arm-embedded
-          arm-none-eabi-gcc --version
+          python -m pip install uv
+          uv --version
 
       - name: Run setup.sh (SDK, native helper, app deps, artwork & fonts)
         run: ./setup.sh --skip-device
