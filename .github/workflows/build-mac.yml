@@ -36,10 +36,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install uv
+      - name: Install uv and Arm GNU Toolchain (Intel macOS)
         run: |
           python -m pip install uv
           uv --version
+          # 14.3/arm no longer publish macOS x86_64 builds; fetch the last
+          # official Intel toolchain (14.2.rel1) directly, bypass Homebrew.
+          curl -fL --retry 3 -o /tmp/arm-gcc.tar.xz             "https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-darwin-x86_64-arm-none-eabi.tar.xz"
+          mkdir -p firmware/toolchain
+          tar -xJf /tmp/arm-gcc.tar.xz -C firmware/toolchain --strip-components=1
+          firmware/toolchain/bin/arm-none-eabi-gcc --version
 
       - name: Run setup.sh (SDK, native helper, app deps, artwork & fonts)
         run: ./setup.sh --skip-device
